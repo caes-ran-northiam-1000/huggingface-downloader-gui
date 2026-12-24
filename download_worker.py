@@ -35,10 +35,12 @@ from helpers import (
 class DownloadWorker(QThread):
     status = Signal(str)
     log = Signal(str)
-    progress = Signal(object, object, float)
+    progress = Signal(object, object, float, float)
     succeeded = Signal(str, object, float)
     failed = Signal(str)
     cancelled = Signal()
+    paused = Signal()
+    resumed = Signal()
 
     def __init__(self, repo_id, revision, base_dir, local_dir, token, patterns, chunk_size=None, parallel_files=None, max_retries=None, retry_delay=None):
         super().__init__()
@@ -54,6 +56,9 @@ class DownloadWorker(QThread):
         self.retry_delay = retry_delay if retry_delay is not None else RETRY_DELAY
 
         self._cancelled = False
+        self._paused = False
+        self._pause_event = threading.Event()
+        self._pause_event.set()
         self._stop = threading.Event()
         self._lock = threading.Lock()
         self._done = 0
@@ -62,6 +67,16 @@ class DownloadWorker(QThread):
     def request_cancel(self):
         self._cancelled = True
         self._stop.set()
+
+    def request_pause(self):
+        self._paused = True
+        self._pause_event.clear()
+        self.paused.emit()
+
+    def request_resume(self):
+        self._paused = False
+        self._pause_event.set()
+        self.resumed.emit()
 
     def _add(self, n: int):
         with self._lock:
@@ -192,7 +207,14 @@ class DownloadWorker(QThread):
                     window.popleft()
                 span = window[-1][0] - window[0][0]
                 speed = (window[-1][1] - window[0][1]) / span if span > 0 else 0.0
-                self.progress.emit(done, total, max(speed, 0.0))
+                eta = (total - done) / speed if speed > 0 else 0.0
+                self.progress.emit(done, total, max(speed, 0.0), eta)
+                if self._paused:
+                    self.status.emit("Paused")
+                    while self._paused and not self._cancelled:
+                        time.sleep(0.1)
+                    if not self._cancelled:
+                        self.status.emit("Downloading...")
 
                 for fut in finished:
                     exc = fut.exception()
@@ -208,11 +230,14 @@ class DownloadWorker(QThread):
             raise first_error
 
         done = self._current_done()
-        self.progress.emit(done, total, 0.0)
+        self.progress.emit(done, total, 0.0, 0.0)
         self.succeeded.emit(str(self.local_dir), done - already, time.monotonic() - started)
 
     def _download_one(self, plan):
         rel, size, url, dest = plan
+        if self._stop.is_set():
+            raise DownloadCancelled()
+        self._pause_event.wait()
         if self._stop.is_set():
             raise DownloadCancelled()
 
@@ -263,6 +288,9 @@ class DownloadWorker(QThread):
                     offset = 0
                 with open(part, "ab" if offset else "wb") as fh:
                     while True:
+                        if self._stop.is_set():
+                            raise DownloadCancelled()
+                        self._pause_event.wait()
                         if self._stop.is_set():
                             raise DownloadCancelled()
                         chunk = resp.read(self.chunk_size)

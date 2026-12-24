@@ -51,6 +51,7 @@ from helpers import (
 from download_worker import DownloadWorker
 from api_workers import TokenCheckWorker, ModelSearchWorker, ModelInfoWorker
 from settings_dialog import SettingsDialog
+from search_results_dialog import SearchResultsDialog
 
 
 class MainWindow(QMainWindow):
@@ -249,6 +250,9 @@ class MainWindow(QMainWindow):
         self.download_btn.setObjectName("primary")
         self.download_btn.setCursor(Qt.CursorShape.PointingHandCursor)
         self.download_btn.clicked.connect(self._start_download)
+        self.pause_btn = QPushButton("Pause")
+        self.pause_btn.setEnabled(False)
+        self.pause_btn.clicked.connect(self._pause_download)
         self.cancel_btn = QPushButton("Cancel")
         self.cancel_btn.setObjectName("danger")
         self.cancel_btn.setEnabled(False)
@@ -258,6 +262,7 @@ class MainWindow(QMainWindow):
         self.clear_log_btn = QPushButton("Clear Log")
         self.clear_log_btn.clicked.connect(lambda: self.log_view.clear())
         actions.addWidget(self.download_btn, 2)
+        actions.addWidget(self.pause_btn, 1)
         actions.addWidget(self.cancel_btn, 1)
         actions.addWidget(self.open_btn, 1)
         actions.addWidget(self.clear_log_btn, 1)
@@ -621,23 +626,11 @@ class MainWindow(QMainWindow):
 
     def _on_search_results(self, results: list):
         if results:
-            self.repo_edit.clear()
-            dialog = QDialog(self)
-            dialog.setWindowTitle("Search Results")
-            dialog.setMinimumWidth(500)
-            layout = QVBoxLayout(dialog)
-            list_widget = QListWidget()
-            for r in results:
-                item_text = f"{r['id']} (by {r['author']}, {r['downloads']:,} downloads)"
-                item = QListWidgetItem(item_text)
-                item.setData(Qt.ItemDataRole.UserRole, r['id'])
-                list_widget.addItem(item)
-            list_widget.itemDoubleClicked.connect(lambda item: self._select_search_result(item, dialog))
-            layout.addWidget(list_widget)
-            buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
-            buttons.rejected.connect(dialog.reject)
-            layout.addWidget(buttons)
-            dialog.exec()
+            dialog = SearchResultsDialog(results, self)
+            if dialog.exec() == QDialog.DialogCode.Accepted:
+                selected_repo = dialog.get_selected_repo()
+                if selected_repo:
+                    self.repo_edit.setText(selected_repo)
 
     def _on_search_error(self, error: str):
         QMessageBox.warning(self, "Search failed", error)
@@ -646,11 +639,6 @@ class MainWindow(QMainWindow):
         self.search_btn.setEnabled(True)
         self.search_btn.setText("Search")
         self.search_worker = None
-
-    def _select_search_result(self, item, dialog):
-        repo_id = item.data(Qt.ItemDataRole.UserRole)
-        self.repo_edit.setText(repo_id)
-        dialog.accept()
 
     def _fetch_model_info(self, repo_id: str):
         if self.info_worker and self.info_worker.isRunning():
@@ -754,6 +742,8 @@ class MainWindow(QMainWindow):
         self.worker.succeeded.connect(self._on_success)
         self.worker.failed.connect(self._on_failure)
         self.worker.cancelled.connect(self._on_cancelled)
+        self.worker.paused.connect(self._on_paused)
+        self.worker.resumed.connect(self._on_resumed)
         self.worker.finished.connect(self._on_worker_finished)
         self.worker.start()
 
@@ -762,27 +752,44 @@ class MainWindow(QMainWindow):
             self.status_label.setText("Cancelling...")
             self.worker.request_cancel()
             self.cancel_btn.setEnabled(False)
+            self.pause_btn.setEnabled(False)
+
+    def _pause_download(self):
+        if self.worker and self.worker.isRunning():
+            if self.pause_btn.text() == "Pause":
+                self.worker.request_pause()
+            else:
+                self.worker.request_resume()
+
+    def _on_paused(self):
+        self.pause_btn.setText("Resume")
+        self._log("Download paused.")
+
+    def _on_resumed(self):
+        self.pause_btn.setText("Pause")
+        self._log("Download resumed.")
 
     def _set_busy(self, busy: bool):
         self.download_btn.setEnabled(not busy)
         self.cancel_btn.setEnabled(busy)
+        self.pause_btn.setEnabled(busy)
         self.verify_btn.setEnabled(not busy and self.verify_worker is None)
         self.search_btn.setEnabled(not busy)
         for w in (self.repo_edit, self.revision_edit, self.filter_edit,
                   self.base_edit, self.token_edit):
             w.setEnabled(not busy)
 
-    def _on_progress(self, done: int, total: int, speed: float):
+    def _on_progress(self, done: int, total: int, speed: float, eta: float):
         if total:
             fraction = min(done / total, 1.0)
             self.progress.setValue(int(fraction * 1000))
-            if speed > 0:
-                eta = f"ETA {human_time((total - done) / speed)}"
+            if eta > 0:
+                eta_str = f"ETA {human_time(eta)}"
             else:
-                eta = "ETA --"
+                eta_str = "ETA --"
             self.stats_label.setText(
                 f"{human_size(done)} / {human_size(total)}"
-                f"   |   {human_size(speed)}/s   |   {eta}"
+                f"   |   {human_size(speed)}/s   |   {eta_str}"
             )
         else:
             self.stats_label.setText(f"{human_size(done)}   |   {human_size(speed)}/s")
@@ -816,6 +823,7 @@ class MainWindow(QMainWindow):
 
     def _on_worker_finished(self):
         self._set_busy(False)
+        self.pause_btn.setText("Pause")
         self.worker = None
 
     def _load_settings(self):
