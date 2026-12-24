@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-HF Model Downloader - a PySide6 GUI for downloading Hugging Face models.
+Rama Hugging Face Downloader - a PySide6 GUI for downloading Hugging Face models.
 
 Requires Python 3.9+.
 

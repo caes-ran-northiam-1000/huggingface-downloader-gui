@@ -1,5 +1,5 @@
 """
-Settings dialog for HF Model Downloader.
+Settings dialog for Rama Hugging Face Downloader.
 """
 
 from PySide6.QtCore import QSettings, Qt

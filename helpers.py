@@ -1,5 +1,5 @@
 """
-Helper functions and constants for HF Model Downloader.
+Helper functions and constants for Rama Hugging Face Downloader.
 """
 
 import fnmatch
@@ -21,7 +21,7 @@ except ImportError:
                 yield item
 
 
-APP_NAME = "HF Model Downloader"
+APP_NAME = "Rama Hugging Face Downloader"
 ORG_NAME = "HFTools"
 REPO_RE = re.compile(r"^[A-Za-z0-9_.\-]+(/[A-Za-z0-9_.\-]+)?$")
 TOKEN_URL = "https://huggingface.co/settings/tokens"

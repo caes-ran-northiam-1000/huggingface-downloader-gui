@@ -23,3 +23,9 @@ Thumbs.db
 
 # Local data
 *.log
+
+# Build artifacts
+*.app
+*.dmg
+build/
+dist/

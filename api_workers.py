@@ -1,5 +1,5 @@
 """
-API worker threads for HF Model Downloader.
+API worker threads for Rama Hugging Face Downloader.
 """
 
 from typing import Optional

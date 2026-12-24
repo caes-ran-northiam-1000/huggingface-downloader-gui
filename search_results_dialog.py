@@ -1,5 +1,5 @@
 """
-Search results dialog for HF Model Downloader.
+Search results dialog for Rama Hugging Face Downloader.
 """
 
 from PySide6.QtCore import Qt

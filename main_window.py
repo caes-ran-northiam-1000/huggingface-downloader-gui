@@ -1,5 +1,5 @@
 """
-Main window for HF Model Downloader.
+Main window for Rama Hugging Face Downloader.
 """
 
 import re
@@ -29,7 +29,8 @@ from PySide6.QtWidgets import (
     QPushButton,
     QScrollArea,
     QSizePolicy,
-    QTabWidget,
+    QStackedWidget,
+    QStatusBar,
     QVBoxLayout,
     QWidget,
 )
@@ -75,23 +76,95 @@ class MainWindow(QMainWindow):
         self._apply_theme()
         self._load_settings()
         self._setup_shortcuts()
+        self._setup_menu_bar()
         self._update_preview()
         self._update_recent_downloads()
 
     def _build_ui(self):
+        # Main container for app-shell layout
+        self.main_container = QWidget()
+        self.main_container.setObjectName("main_container")
+        self.main_layout = QVBoxLayout(self.main_container)
+        self.main_layout.setContentsMargins(0, 0, 0, 0)
+        self.main_layout.setSpacing(0)
+        self.setCentralWidget(self.main_container)
+
+        # Fixed top header bar
+        header_widget = QWidget()
+        header_widget.setObjectName("header_widget")
+        header_widget.setFixedHeight(60)
+        header_layout = QVBoxLayout(header_widget)
+        header_layout.setContentsMargins(20, 10, 20, 10)
+        header_layout.setSpacing(8)
+
+        # Top row: title and buttons
+        header_top = QHBoxLayout()
+        header_top.setSpacing(8)
+
+        title = QLabel("Rama Hugging Face Downloader")
+        title.setObjectName("title")
+        header_top.addWidget(title, 1)
+
+        header_buttons = QHBoxLayout()
+        header_buttons.setSpacing(8)
+        self.theme_btn = QPushButton("☀️" if self.dark_mode else "🌙")
+        self.theme_btn.clicked.connect(self._toggle_theme)
+        self.theme_btn.setFixedWidth(50)
+        settings_btn = QPushButton("Settings")
+        settings_btn.clicked.connect(self._open_settings)
+        header_buttons.addWidget(self.theme_btn)
+        header_buttons.addWidget(settings_btn)
+        header_top.addLayout(header_buttons)
+
+        header_layout.addLayout(header_top)
+
+        self.main_layout.addWidget(header_widget)
+
+        # Main content area with sidebar
+        content_split = QHBoxLayout()
+        content_split.setContentsMargins(0, 0, 0, 0)
+        content_split.setSpacing(0)
+
+        # Left sidebar
+        sidebar = QWidget()
+        sidebar.setObjectName("sidebar")
+        sidebar.setFixedWidth(240)
+        sidebar_layout = QVBoxLayout(sidebar)
+        sidebar_layout.setContentsMargins(0, 0, 0, 0)
+        sidebar_layout.setSpacing(0)
+
+        # Sidebar header
+        sidebar_header = QHBoxLayout()
+        sidebar_header.setContentsMargins(16, 16, 16, 16)
+        sidebar_label = QLabel("Workspace")
+        sidebar_label.setObjectName("sidebar_label")
+        sidebar_header.addWidget(sidebar_label, 1)
+        sidebar_layout.addLayout(sidebar_header)
+
+        # Workspace list
+        self.workspace_list = QListWidget()
+        self.workspace_list.setObjectName("workspace_list")
+        self.workspace_list.addItem("Download")
+        self.workspace_list.addItem("History")
+        self.workspace_list.setCurrentRow(0)
+        self.workspace_list.currentRowChanged.connect(self._on_workspace_changed)
+        sidebar_layout.addWidget(self.workspace_list)
+
+        content_split.addWidget(sidebar)
+
+        # Main content area
         scroll = QScrollArea()
         scroll.setWidgetResizable(True)
         scroll.setFrameShape(QFrame.Shape.NoFrame)
         scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         scroll.setVerticalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAsNeeded)
-        self.setCentralWidget(scroll)
 
         holder = QWidget()
         holder.setObjectName("holder")
         scroll.setWidget(holder)
 
         outer = QHBoxLayout(holder)
-        outer.setContentsMargins(20, 20, 20, 20)
+        outer.setContentsMargins(20, 10, 20, 20)
         outer.addStretch(1)
 
         page = QWidget()
@@ -103,32 +176,8 @@ class MainWindow(QMainWindow):
         root.setContentsMargins(0, 0, 0, 0)
         root.setSpacing(20)
 
-        header = QHBoxLayout()
-        header.setSpacing(8)
-        title = QLabel("Hugging Face Model Downloader")
-        title.setObjectName("title")
-        subtitle = QLabel("Fetch any model repository from the Hub into a local folder.")
-        subtitle.setObjectName("muted")
-        header_left = QVBoxLayout()
-        header_left.setSpacing(8)
-        header_left.addWidget(title)
-        header_left.addWidget(subtitle)
-        header.addLayout(header_left, 1)
-
-        header_buttons = QHBoxLayout()
-        header_buttons.setSpacing(8)
-        self.theme_btn = QPushButton("☀️" if self.dark_mode else "🌙")
-        self.theme_btn.clicked.connect(self._toggle_theme)
-        self.theme_btn.setFixedWidth(50)
-        settings_btn = QPushButton("Settings")
-        settings_btn.clicked.connect(self._open_settings)
-        header_buttons.addWidget(self.theme_btn)
-        header_buttons.addWidget(settings_btn)
-        header.addLayout(header_buttons)
-        root.addLayout(header)
-
-        self.tab_widget = QTabWidget()
-        root.addWidget(self.tab_widget, 1)
+        self.stacked_widget = QStackedWidget()
+        root.addWidget(self.stacked_widget, 1)
 
         download_tab = QWidget()
         download_layout = QVBoxLayout(download_tab)
@@ -305,7 +354,7 @@ class MainWindow(QMainWindow):
         log_container.addWidget(self.log_view)
         download_layout.addLayout(log_container, 1)
 
-        self.tab_widget.addTab(download_tab, "Download")
+        self.stacked_widget.addWidget(download_tab)
 
         history_tab = QWidget()
         history_layout = QVBoxLayout(history_tab)
@@ -337,9 +386,15 @@ class MainWindow(QMainWindow):
         recent_container.addWidget(self.recent_list)
         history_layout.addLayout(recent_container, 1)
 
-        self.tab_widget.addTab(history_tab, "History")
+        self.stacked_widget.addWidget(history_tab)
 
-        self.statusBar().showMessage("Ready")
+        content_split.addWidget(scroll, 1)
+
+        self.main_layout.addLayout(content_split, 1)
+
+        self.status_bar = QStatusBar()
+        self.setStatusBar(self.status_bar)
+        self.status_bar.showMessage("Ready")
 
     def _apply_theme(self):
         if self.dark_mode:
@@ -351,10 +406,34 @@ class MainWindow(QMainWindow):
         return """
             QWidget { background: #1c1d22; color: #e6e6e6; font-size: 14px; border: none; }
             QLabel, QCheckBox { background: transparent; }
-            QLabel#title { font-size: 26px; font-weight: 700; color: #ffffff; }
+            QLabel#title { font-size: 20px; font-weight: 700; color: #ffffff; }
             QLabel#section_title { font-size: 16px; font-weight: 600; color: #ffcc4d; margin-top: 8px; }
-            QLabel#muted { color: #8b8f9c; line-height: 150%; }
+            QLabel#muted { color: #8b8f9c; line-height: 150%; font-size: 12px; }
             QLabel#stat { color: #a7acba; font-family: monospace; }
+
+            QWidget#main_container { background: #1c1d22; }
+            QWidget#header_widget {
+                background: #14151a; border-bottom: 1px solid #2a2d37;
+            }
+            QWidget#sidebar {
+                background: #1c1d22; border-right: 1px solid #2a2d37;
+            }
+            QLabel#sidebar_label {
+                color: #ffcc4d; font-weight: 600; font-size: 16px;
+            }
+
+            QListWidget#workspace_list {
+                background: transparent; border: none;
+            }
+            QListWidget#workspace_list::item {
+                padding: 12px 16px; color: #8b8f9c; border-radius: 6px; margin: 2px 8px;
+            }
+            QListWidget#workspace_list::item:hover {
+                background: #2a2d37; color: #e6e6e6;
+            }
+            QListWidget#workspace_list::item:selected {
+                background: #ffcc4d; color: #1a1a1a; font-weight: 600;
+            }
 
             QScrollArea { border: none; background: transparent; }
             QWidget#holder { border: none; background: transparent; }
@@ -417,6 +496,25 @@ class MainWindow(QMainWindow):
 
             QStatusBar { color: #8b8f9c; }
 
+            QMenuBar {
+                background: #1c1d22; color: #e6e6e6; border-bottom: 1px solid #2a2d37;
+            }
+            QMenuBar::item {
+                background: transparent; padding: 6px 12px;
+            }
+            QMenuBar::item:selected {
+                background: #2a2d37;
+            }
+            QMenu {
+                background: #1c1d22; color: #e6e6e6; border: 1px solid #2a2d37;
+            }
+            QMenu::item {
+                padding: 8px 24px;
+            }
+            QMenu::item:selected {
+                background: #ffcc4d; color: #1a1a1a;
+            }
+
             QScrollBar:vertical {
                 background: transparent; width: 18px; margin: 8px 4px 8px 4px;
             }
@@ -443,10 +541,34 @@ class MainWindow(QMainWindow):
         return """
             QWidget { background: #ffffff; color: #333333; font-size: 14px; border: none; }
             QLabel, QCheckBox { background: transparent; }
-            QLabel#title { font-size: 26px; font-weight: 700; color: #1a1a1a; }
+            QLabel#title { font-size: 20px; font-weight: 700; color: #1a1a1a; }
             QLabel#section_title { font-size: 16px; font-weight: 600; color: #ff6b35; margin-top: 8px; }
-            QLabel#muted { color: #666666; line-height: 150%; }
+            QLabel#muted { color: #666666; line-height: 150%; font-size: 12px; }
             QLabel#stat { color: #555555; font-family: monospace; }
+
+            QWidget#main_container { background: #ffffff; }
+            QWidget#header_widget {
+                background: #f8f9fa; border-bottom: 1px solid #e0e0e0;
+            }
+            QWidget#sidebar {
+                background: #ffffff; border-right: 1px solid #e0e0e0;
+            }
+            QLabel#sidebar_label {
+                color: #ff6b35; font-weight: 600; font-size: 16px;
+            }
+
+            QListWidget#workspace_list {
+                background: transparent; border: none;
+            }
+            QListWidget#workspace_list::item {
+                padding: 12px 16px; color: #666666; border-radius: 6px; margin: 2px 8px;
+            }
+            QListWidget#workspace_list::item:hover {
+                background: #e0e0e0; color: #333333;
+            }
+            QListWidget#workspace_list::item:selected {
+                background: #ff6b35; color: #ffffff; font-weight: 600;
+            }
 
             QScrollArea { border: none; background: transparent; }
             QWidget#holder { border: none; background: transparent; }
@@ -509,6 +631,25 @@ class MainWindow(QMainWindow):
 
             QStatusBar { color: #666666; }
 
+            QMenuBar {
+                background: #ffffff; color: #333333; border-bottom: 1px solid #e0e0e0;
+            }
+            QMenuBar::item {
+                background: transparent; padding: 6px 12px;
+            }
+            QMenuBar::item:selected {
+                background: #f0f0f0;
+            }
+            QMenu {
+                background: #ffffff; color: #333333; border: 1px solid #e0e0e0;
+            }
+            QMenu::item {
+                padding: 8px 24px;
+            }
+            QMenu::item:selected {
+                background: #ff6b35; color: #ffffff;
+            }
+
             QScrollBar:vertical {
                 background: transparent; width: 18px; margin: 8px 4px 8px 4px;
             }
@@ -549,6 +690,50 @@ class MainWindow(QMainWindow):
 
         clear_log_shortcut = QShortcut(QKeySequence("Ctrl+L"), self)
         clear_log_shortcut.activated.connect(lambda: self.log_view.clear())
+
+    def _setup_menu_bar(self):
+        from PySide6.QtWidgets import QMenuBar, QMenu
+
+        menu_bar = QMenuBar(self)
+        self.setMenuBar(menu_bar)
+
+        file_menu = QMenu("File", self)
+        menu_bar.addMenu(file_menu)
+
+        settings_action = file_menu.addAction("Settings")
+        settings_action.triggered.connect(self._open_settings)
+
+        exit_action = file_menu.addAction("Exit")
+        exit_action.triggered.connect(self.close)
+
+        view_menu = QMenu("View", self)
+        menu_bar.addMenu(view_menu)
+
+        theme_action = view_menu.addAction("Toggle Theme")
+        theme_action.triggered.connect(self._toggle_theme)
+
+        help_menu = QMenu("Help", self)
+        menu_bar.addMenu(help_menu)
+
+        about_action = help_menu.addAction("About")
+        about_action.triggered.connect(self._show_about)
+
+    def _show_about(self):
+        QMessageBox.about(
+            self,
+            "About Rama Hugging Face Downloader",
+            f"{APP_NAME}\n\nA PySide6 GUI for downloading Hugging Face models.\n\n"
+            "Install:\n    pip install PySide6 huggingface_hub"
+        )
+
+    def _on_workspace_changed(self, index):
+        self.stacked_widget.setCurrentIndex(index)
+
+    def _open_settings(self):
+        dialog = SettingsDialog(self, self.settings)
+        if dialog.exec() == QDialog.DialogCode.Accepted:
+            dialog.save_settings()
+            self._log("Settings updated.")
 
     def _log(self, text: str):
         stamp = time.strftime("%H:%M:%S")
@@ -600,12 +785,6 @@ class MainWindow(QMainWindow):
     def _toggle_token_visibility(self, checked: bool):
         mode = QLineEdit.EchoMode.Normal if checked else QLineEdit.EchoMode.Password
         self.token_edit.setEchoMode(mode)
-
-    def _open_settings(self):
-        dialog = SettingsDialog(self, self.settings)
-        if dialog.exec() == QDialog.DialogCode.Accepted:
-            dialog.save_settings()
-            self._log("Settings updated.")
 
     def _on_repo_text_changed(self, text: str):
         if valid_repo(text.strip()):
@@ -798,7 +977,7 @@ class MainWindow(QMainWindow):
         self.progress.setValue(1000)
         self.status_label.setText("Download complete.")
         self._log(f"Done. Model saved to: {path}")
-        self.statusBar().showMessage(f"Saved to {path}")
+        self.status_bar.showMessage(f"Saved to {path}")
 
         repo = self.repo_edit.text().strip()
         if session_bytes > 0:
@@ -813,13 +992,13 @@ class MainWindow(QMainWindow):
     def _on_failure(self, message: str):
         self.status_label.setText("Download failed.")
         self._log(f"ERROR: {message}")
-        self.statusBar().showMessage("Download failed")
+        self.status_bar.showMessage("Download failed")
         QMessageBox.critical(self, "Download failed", message)
 
     def _on_cancelled(self):
         self.status_label.setText("Download cancelled. Re-run to resume.")
         self._log("Download cancelled by user. Partial files are kept and resume next time.")
-        self.statusBar().showMessage("Cancelled")
+        self.status_bar.showMessage("Cancelled")
 
     def _on_worker_finished(self):
         self._set_busy(False)

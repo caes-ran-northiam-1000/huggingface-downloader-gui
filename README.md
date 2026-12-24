@@ -1,4 +1,4 @@
-# Hugging Face Model Downloader GUI
+# Rama Hugging Face Downloader GUI
 
 A PySide6 desktop application for downloading Hugging Face models and datasets. Features a tabbed interface with download management, history tracking, model search, and configurable settings.
 
@@ -19,7 +19,7 @@ A PySide6 desktop application for downloading Hugging Face models and datasets. 
 
 ## Overview
 
-Hugging Face Model Downloader GUI is a desktop application that provides a user-friendly interface for downloading models and datasets from the Hugging Face Hub. It supports parallel downloads, resume capability, and comprehensive download history tracking.
+Rama Hugging Face Downloader GUI is a desktop application that provides a user-friendly interface for downloading models and datasets from the Hugging Face Hub. It supports parallel downloads, resume capability, and comprehensive download history tracking.
 
 ### Key Characteristics
 

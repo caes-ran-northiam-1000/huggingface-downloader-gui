@@ -1,5 +1,5 @@
 """
-Download worker for HF Model Downloader.
+Download worker for Rama Hugging Face Downloader.
 """
 
 import os
